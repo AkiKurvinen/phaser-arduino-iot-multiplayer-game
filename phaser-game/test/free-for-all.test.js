@@ -213,6 +213,7 @@ for (const webgl of [true, false]) test(`players initialize and update colors wi
   const makeSprite = () => ({
     setOrigin() { return this; },
     setDisplaySize() { return this; },
+    setRotation(rotation) { this.rotation = rotation; return this; },
     setTint(color) { this.color = color; return this; },
     setDrag() {},
     setAngularDrag() {},
@@ -250,11 +251,12 @@ for (const webgl of [true, false]) test(`players initialize and update colors wi
   context.setupSocketActions(game);
   handlers.currentPlayers({
     bob: { playerId: 'bob', color: '#00ff00', x: 0, y: 0 },
-    alice: { playerId: 'alice', username: 'Alice', lobby: 'one', color: '#ff0000', x: 0, y: 0 },
+    alice: { playerId: 'alice', username: 'Alice', lobby: 'one', color: '#ff0000', x: 0, y: 0, rotation: 1 },
   });
   handlers.starLocation({ x: 10, y: 20 });
   assert.equal(overlapShip, ship);
   assert.equal(ship.color, 0xff0000);
+  assert.equal(ship.rotation, 1);
   assert.equal(sprite.color, 0x00ff00);
   if (webgl) {
     assert.equal(ship.playerGlow.color, 0xff0000);

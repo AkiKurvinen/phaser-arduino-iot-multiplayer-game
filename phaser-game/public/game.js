@@ -53,7 +53,7 @@ function create() {
   this.controls = this.input.keyboard.createCursorKeys()
 
   // Pass extracted parameters to the socket connection
-  this.socket = io('http://localhost:8080', {
+  this.socket = io({
     query: {
       username,
       color,
@@ -65,15 +65,18 @@ function create() {
 
 function update() {
   if (this.ship && this.socket.connected) {
+    const controller = this.controllerInput && Date.now() - this.controllerInput.receivedAt < 750
+      ? this.controllerInput
+      : null
     if (this.controls.left.isDown) {
       this.ship.setAngularVelocity(-150)
     } else if (this.controls.right.isDown) {
       this.ship.setAngularVelocity(150)
     } else {
-      this.ship.setAngularVelocity(0)
+      this.ship.setAngularVelocity(controller ? controller.turn * 150 : 0)
     }
 
-    if (this.controls.up.isDown) {
+    if (this.controls.up.isDown || (controller && controller.accelerate)) {
       this.physics.velocityFromRotation(this.ship.rotation + 1.5, 100, this.ship.body.acceleration)
     } else {
       this.ship.setAcceleration(0)

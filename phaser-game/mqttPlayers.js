@@ -1,0 +1,113 @@
+const { randomUUID } = require('crypto');
+
+const INPUT_TIMEOUT = 750;
+const PLAYER_TIMEOUT = 30000;
+const MAX_SPEED = 200;
+const ACCELERATION = 100;
+const DRAG = 100;
+const ROTATION_SPEED = 150 * Math.PI / 180;
+
+function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGame, collectStar }) {
+  const controllers = new Map();
+
+  function onInput(input, now = Date.now()) {
+    const game = getOrCreateGame(input.lobby);
+    const matches = Object.values(game.players).filter(player => player.username === input.username);
+    if (matches.length > 1) {
+      console.error(`Ambiguous MQTT controller player: ${input.username} in ${input.lobby}`);
+      return;
+    }
+
+    let player = matches[0];
+    if (!player) {
+      player = {
+        playerId: `mqtt-${randomUUID()}`,
+        username: input.username,
+        lobby: input.lobby,
+        color: '#ffffff',
+        rotation: 0,
+        ...randomPos(),
+      };
+      game.players[player.playerId] = player;
+      game.scores[player.playerId] = { username: player.username, score: 0 };
+      controllers.set(player.playerId, { game, player, vx: 0, vy: 0, lastInput: now, lastTick: now });
+      io.to(game.code).emit('newPlayer', player);
+      io.to(game.code).emit('scoreUpdate', game.scores);
+    }
+
+    const controller = controllers.get(player.playerId);
+    if (controller) {
+      controller.input = { turn: input.turn, accelerate: input.accelerate };
+      controller.lastInput = now;
+    } else if (io.sockets.sockets.has(player.playerId)) {
+      io.to(player.playerId).emit('controllerInput', {
+        turn: input.turn,
+        accelerate: input.accelerate,
+      });
+    }
+  }
+
+  function takeover(game, username, socketId) {
+    const matches = Object.values(game.players).filter(player => player.username === username);
+    if (matches.length !== 1 || !controllers.has(matches[0].playerId)) return null;
+
+    const player = matches[0];
+    const oldId = player.playerId;
+    const score = game.scores[oldId];
+    controllers.delete(oldId);
+    delete game.players[oldId];
+    delete game.scores[oldId];
+    io.to(game.code).emit('playerDisconnected', oldId);
+    return { player: { ...player, playerId: socketId }, score };
+  }
+
+  function updateVelocity(velocity, acceleration, dt) {
+    if (acceleration !== 0) {
+      return Math.max(-MAX_SPEED, Math.min(MAX_SPEED, velocity + acceleration * dt));
+    }
+    const drag = DRAG * dt;
+    return Math.abs(velocity) <= drag ? 0 : velocity - Math.sign(velocity) * drag;
+  }
+
+  function tick(now = Date.now()) {
+    for (const [id, controller] of controllers) {
+      const { game, player } = controller;
+      if (now - controller.lastInput >= PLAYER_TIMEOUT) {
+        controllers.delete(id);
+        removePlayerFromGame(game, id);
+        io.to(game.code).emit('playerDisconnected', id);
+        io.to(game.code).emit('scoreUpdate', game.scores);
+        continue;
+      }
+
+      const dt = Math.min(Math.max(0, now - controller.lastTick) / 1000, 0.1);
+      controller.lastTick = now;
+      const input = now - controller.lastInput < INPUT_TIMEOUT ? controller.input : null;
+      const oldX = player.x;
+      const oldY = player.y;
+      const oldRotation = player.rotation;
+      player.rotation += (input ? input.turn : 0) * ROTATION_SPEED * dt;
+      const angle = player.rotation + 1.5;
+      const acceleration = input && input.accelerate ? ACCELERATION : 0;
+      controller.vx = updateVelocity(controller.vx, Math.cos(angle) * acceleration, dt);
+      controller.vy = updateVelocity(controller.vy, Math.sin(angle) * acceleration, dt);
+      player.x += controller.vx * dt;
+      player.y += controller.vy * dt;
+      if (player.x < -5) player.x = 805;
+      else if (player.x > 805) player.x = -5;
+      if (player.y < -5) player.y = 455;
+      else if (player.y > 455) player.y = -5;
+
+      if (player.x !== oldX || player.y !== oldY || player.rotation !== oldRotation) {
+        io.to(game.code).emit('playerMoved', player);
+      }
+      if (Math.abs(player.x - game.star.x) < 42 && Math.abs(player.y - game.star.y) < 35) {
+        collectStar(game, id);
+      }
+    }
+  }
+
+  return { onInput, takeover, tick };
+}
+
+module.exports = { createMqttPlayers };

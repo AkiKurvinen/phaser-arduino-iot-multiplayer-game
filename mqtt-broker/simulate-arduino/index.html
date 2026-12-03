@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arduino Controller Simulator</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin-top: 1rem; }
+    input[type="text"] { box-sizing: border-box; width: 100%; padding: 0.5rem; }
+    input[type="range"] { width: 100%; }
+    button { padding: 0.7rem 1rem; margin-top: 1rem; }
+    #accelerate { width: 100%; min-height: 4rem; touch-action: none; }
+    #accelerate.pressed { background: #186c32; color: white; }
+    .range-labels { display: flex; justify-content: space-between; }
+    #status { min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Arduino Controller Simulator</h1>
+  <p>Connect to create a player, or control a browser player with the same lobby and username.</p>
+  <form id="connection-form">
+    <label for="lobby">Lobby</label>
+    <input id="lobby" type="text" value="default" pattern="[A-Za-z0-9_\-]{1,32}" required>
+    <label for="username">Username</label>
+    <input id="username" type="text" value="Player1" pattern="[A-Za-z0-9_\-]{1,32}" required>
+    <button id="connection" type="submit">Connect</button>
+  </form>
+  <p id="status" role="status" aria-live="polite">Disconnected</p>
+  <fieldset id="controls" disabled>
+    <legend>Controller</legend>
+    <label for="steering">Potentiometer: <output id="steering-value">0.00</output></label>
+    <input id="steering" type="range" min="-100" max="100" value="0">
+    <div class="range-labels"><span>Left</span><span>Center</span><span>Right</span></div>
+    <button id="center" type="button">Center steering</button>
+    <button id="accelerate" type="button" aria-pressed="false">Hold to accelerate</button>
+  </fieldset>
+  <script src="/mqtt.min.js"></script>
+  <script src="/controller.js"></script>
+</body>
+</html>

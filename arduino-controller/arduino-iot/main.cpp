@@ -2,89 +2,85 @@
 #include <WiFiS3.h>
 #include <ArduinoMqttClient.h>
 
-const int trigPin = 3;    
-const int echoPin = 2;
-const int SOUND_SPEED_MS = 343; 
+const char* ssid = SECRET_SSID;
+const char* password = SECRET_PASS;
+const char* mqttServer = "192.168.1.10";
+const int mqttPort = 1883;
+const char* lobby = "default";
+const char* username = "Player1";
+const char* topic = "game/controllers";
 
-int getDistance() {
-  digitalWrite(trigPin, LOW);
-  delayMicroseconds(2);
-  digitalWrite(trigPin, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(trigPin, LOW);
-  
-  long dur = pulseIn(echoPin, HIGH);
-  return dur * SOUND_SPEED_MS/10000/ 2;
-}
+const int steeringPin = A0;
+const int acceleratePin = 4;
+const unsigned long interval = 100;
+unsigned long previousMillis = 0;
 
 WiFiClient wifiClient;
 MqttClient mqttClient(wifiClient);
 
-const char* ssid = SECRET_SSID;
-const char* password = SECRET_PASS;
-const char* mqttServer = "test.mosquitto.org"; // MQTT broker address
-const int mqttPort = 1883; // Default MQTT port
-const char* topic = "testiaa/aihebb";
-const long interval = 8000;
-unsigned long previousMillis = 0;
+void connectToWiFi() {
+  while (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Connecting to WiFi...");
+    WiFi.begin(ssid, password);
+    delay(5000);
+  }
+  Serial.println("Connected to WiFi");
+}
 
 bool connectToMqtt() {
-  Serial.print("Connecting to MQTT broker...");
-  mqttClient.setId("uno-r4-distance");
+  String clientId = String("controller-") + lobby + "-" + username;
+  mqttClient.setId(clientId);
   if (!mqttClient.connect(mqttServer, mqttPort)) {
-    Serial.print("MQTT connection failed! Error code = ");
+    Serial.print("MQTT connection failed: ");
     Serial.println(mqttClient.connectError());
     return false;
   }
-
-  Serial.println("Connected to MQTT broker!");
+  Serial.println("Connected to MQTT broker");
   return true;
 }
 
 void setup() {
-  pinMode(trigPin, OUTPUT);
-  pinMode(echoPin, INPUT);
-
   Serial.begin(115200);
-  while (!Serial);
-
-  // Connect to WiFi
-  Serial.print("Connecting to WiFi...");
-  WiFi.begin(ssid, password);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(1000);
-    Serial.print(".");
-  }
-  Serial.println("\nConnected to WiFi!");
-
-  connectToMqtt();
+  pinMode(acceleratePin, INPUT_PULLUP);
+  analogReadResolution(10);
+  connectToWiFi();
 }
 
 void loop() {
+  if (WiFi.status() != WL_CONNECTED) {
+    connectToWiFi();
+  }
   if (!mqttClient.connected()) {
-    Serial.println("MQTT lost, reconnecting...");
     if (!connectToMqtt()) {
       delay(5000);
       return;
     }
   }
-
-  int distance = getDistance();
-
-  mqttClient.poll(); // Keep the connection alive
+  mqttClient.poll();
 
   unsigned long currentMillis = millis();
   if (currentMillis - previousMillis >= interval) {
     previousMillis = currentMillis;
 
-    // Construct the JSON message
-    String message = "{\"distance\":" + String(distance) + ",\"mac\":\"GG:HH:II:JJ:KK:LL\"}";
+    float turn = (analogRead(steeringPin) - 511.5f) / 511.5f;
+    turn = constrain(turn, -1.0f, 1.0f);
+    if (abs(turn) < 0.08f) {
+      turn = 0;
+    }
+    bool accelerate = digitalRead(acceleratePin) == LOW;
 
-    // Publish the message to the topic
     mqttClient.beginMessage(topic);
-    mqttClient.print(message);
-    mqttClient.endMessage();
-
-    Serial.println("Message published successfully: " + message);
+    mqttClient.print("{\"lobby\":\"");
+    mqttClient.print(lobby);
+    mqttClient.print("\",\"username\":\"");
+    mqttClient.print(username);
+    mqttClient.print("\",\"turn\":");
+    mqttClient.print(turn, 3);
+    mqttClient.print(",\"accelerate\":");
+    mqttClient.print(accelerate ? "true" : "false");
+    mqttClient.print("}");
+    if (!mqttClient.endMessage()) {
+      Serial.println("Failed to publish controller input");
+    }
   }
 }

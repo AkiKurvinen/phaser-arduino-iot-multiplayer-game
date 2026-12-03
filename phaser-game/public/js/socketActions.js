@@ -6,6 +6,7 @@ function setupSocketActions(game) {
     });
 
     game.socket.on('disconnect', () => {
+        game.controllerInput = null;
         if (game.ship) {
             game.ship.setVelocity(0);
             game.ship.setAcceleration(0);
@@ -21,6 +22,10 @@ function setupSocketActions(game) {
             game.socket.disconnect();
             game.connectionText.setText('Connection lost. Refresh to rejoin.');
         }, 30000);
+    });
+
+    game.socket.on('controllerInput', input => {
+        game.controllerInput = { ...input, receivedAt: Date.now() };
     });
 
     game.socket.on('currentPlayers', players => {
@@ -82,7 +87,8 @@ function addPlayer(game, player) {
     const color = playerColor(player.color);
     game.ship = game.physics.add.image(player.x, player.y, 'ship')
         .setOrigin(0.5, 0.5)
-        .setDisplaySize(53, 40);
+        .setDisplaySize(53, 40)
+        .setRotation(player.rotation);
     game.ship.setTint(color);
     game.ship.setDrag(100);
     game.ship.setAngularDrag(100);

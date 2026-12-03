@@ -2,6 +2,8 @@ const express = require('express')
 const app = express()
 const server = require('http').Server(app)
 const { Server } = require('socket.io');
+const { setupMqttBridge } = require('./mqttBridge');
+const { createMqttPlayers } = require('./mqttPlayers');
 const io = new Server(server, {
   pingTimeout: 60000,
   connectionStateRecovery: { maxDisconnectionDuration: 30000 },
@@ -44,7 +46,7 @@ const randomPos = () => ({
  *   }
  * }
  */
-const games = {}
+const games = Object.create(null)
 const pendingRemovals = new Map()
 
 function createGame(code) {
@@ -69,6 +71,22 @@ function removePlayerFromGame(game, socketId) {
     delete games[game.code];
     console.log(`Lobby ${game.code} deleted (empty)`);
   }
+}
+
+function collectStar(game, playerId) {
+  const player = game.players[playerId];
+  if (!player) return;
+  console.log(`${player.username} collected star in lobby ${game.code}`);
+  game.scores[playerId].score += 10;
+  Object.assign(game.star, randomPos());
+  io.to(game.code).emit('starLocation', game.star);
+  io.to(game.code).emit('scoreUpdate', game.scores);
+}
+
+const mqttPlayers = createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGame, collectStar });
+if (process.env.MQTT_URL) {
+  setupMqttBridge(process.env.MQTT_URL, mqttPlayers.onInput);
+  setInterval(mqttPlayers.tick, 50);
 }
 
 // ─── HTTP Routes ─────────────────────────────────────────────────────────────
@@ -156,7 +174,8 @@ io.on('connection', socket => {
   socket.conn.on('packet', onPacket);
 
   const recoveredPlayer = socket.recovered && game.players[socket.id];
-  const player = recoveredPlayer || {
+  const takeover = !recoveredPlayer && mqttPlayers.takeover(game, username, socket.id);
+  const player = recoveredPlayer || (takeover && takeover.player) || {
     rotation: 0,
     ...randomPos(),
     playerId: socket.id,
@@ -167,7 +186,7 @@ io.on('connection', socket => {
 
   game.players[socket.id] = player;
   if (!recoveredPlayer) {
-    game.scores[socket.id] = { username: player.username, score: 0 };
+    game.scores[socket.id] = takeover ? takeover.score : { username: player.username, score: 0 };
   }
 
   // Join the socket.io room for this lobby
@@ -215,13 +234,7 @@ io.on('connection', socket => {
   // ── Star Collection ───────────────────────────────────────────────────────
 
   socket.on('starCollected', () => {
-    const p = game.players[socket.id];
-    if (!p) return;
-    console.log(`${p.username} collected star in lobby ${lobbyCode}`);
-    game.scores[socket.id].score += 10;
-    Object.assign(game.star, randomPos());
-    io.to(lobbyCode).emit('starLocation', game.star);
-    io.to(lobbyCode).emit('scoreUpdate', game.scores);
+    collectStar(game, socket.id);
   });
 
   // ── Color Change ──────────────────────────────────────────────────────────
