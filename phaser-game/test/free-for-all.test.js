@@ -37,11 +37,13 @@ async function startServer(t) {
   return `http://127.0.0.1:${port}`;
 }
 
-async function connect(base, username, lobby, recovery) {
+async function connect(base, username, lobby, recovery, spectator = false) {
   const endpoint = new URL('/socket.io/', base);
-  endpoint.search = new URLSearchParams({
+  const query = {
     EIO: '4', transport: 'polling', username, lobby, color: '#ff0000',
-  });
+  };
+  if (spectator) query.spectator = 'true';
+  endpoint.search = new URLSearchParams(query);
   const request = async (method = 'GET', body) => {
     const response = await fetch(endpoint, { method, body, signal: AbortSignal.timeout(32000) });
     assert.equal(response.status, 200);
@@ -95,6 +97,11 @@ async function connect(base, username, lobby, recovery) {
   };
 }
 
+function assertStarInBounds(star) {
+  assert.ok(star.x >= 50 && star.x <= 750);
+  assert.ok(star.y >= 50 && star.y <= 400);
+}
+
 test('scores belong to individual players and remain isolated by lobby', async t => {
   const base = await startServer(t);
   const emptyView = await (await fetch(`${base}/lobby/view/one`)).json();
@@ -102,6 +109,7 @@ test('scores belong to individual players and remain isolated by lobby', async t
   assert.deepEqual(await (await fetch(`${base}/lobby/list`)).json(), []);
   const alice = await connect(base, 'Alice', 'one');
   const alicePlayers = await alice.event('currentPlayers');
+  assertStarInBounds(await alice.event('starLocation'));
   const aliceId = Object.keys(alicePlayers)[0];
   assert.equal('team' in alicePlayers[aliceId], false);
   assert.deepEqual(await alice.event('scoreUpdate'), { [aliceId]: { username: 'Alice', score: 0 } });
@@ -119,6 +127,7 @@ test('scores belong to individual players and remain isolated by lobby', async t
 
   await alice.emit('starCollected');
   const scores = await bob.event('scoreUpdate', value => value[aliceId].score === 10);
+  assertStarInBounds(await bob.event('starLocation'));
   assert.deepEqual(scores, {
     [aliceId]: { username: 'Alice', score: 10 },
     [bobId]: { username: 'Bob', score: 0 },
@@ -142,6 +151,31 @@ test('scores belong to individual players and remain isolated by lobby', async t
   );
   await bob.disconnect();
   await other.disconnect();
+});
+
+test('spectators receive live movement without joining the player list', async t => {
+  const base = await startServer(t);
+  const alice = await connect(base, 'Alice', 'live');
+  const alicePlayers = await alice.event('currentPlayers');
+  const aliceId = Object.keys(alicePlayers)[0];
+  await alice.event('starLocation');
+  await alice.event('scoreUpdate');
+
+  const spectator = await connect(base, '', 'live', undefined, true);
+  const spectatorPlayers = await spectator.event('currentPlayers');
+  assert.deepEqual(Object.keys(spectatorPlayers), [aliceId]);
+  await spectator.event('starLocation');
+  await spectator.event('scoreUpdate');
+  const lobby = await (await fetch(`${base}/lobby/stats/live`)).json();
+  assert.equal(lobby.players.length, 1);
+
+  await alice.emit('playerMovement', { x: 798, y: 120, rotation: 0 });
+  assert.equal((await spectator.event('playerMoved')).x, 798);
+  await alice.emit('playerMovement', { x: 2, y: 120, rotation: 0 });
+  assert.equal((await spectator.event('playerMoved')).x, 2);
+
+  await spectator.disconnect();
+  await alice.disconnect();
 });
 
 test('unexpected disconnect preserves a score during the 30-second recovery window', { timeout: 45000 }, async t => {
@@ -284,6 +318,8 @@ test('spectator snapshots display player changes and clear an empty lobby', () =
   const players = [];
   let scoreText;
   const makeSprite = () => ({
+    rotation: 0,
+    rotation: 0,
     setOrigin() { return this; },
     setDisplaySize() { return this; },
     setTint(color) { this.color = color; return this; },
@@ -332,4 +368,44 @@ test('spectator snapshots display player changes and clear an empty lobby', () =
   assert.equal(ship.destroyed, true);
   assert.equal(game.star, null);
   assert.equal(scoreText, 'Scores');
+});
+
+test('spectator socket applies wrapped player positions immediately', () => {
+  const handlers = {};
+  const players = [];
+  const sprite = {
+    rotation: 0,
+    setOrigin() { return this; },
+    setDisplaySize() { return this; },
+    setTint(color) { this.color = color; return this; },
+    setPosition(x, y) { this.x = x; this.y = y; return this; },
+    setRotation(rotation) { this.rotation = rotation; return this; },
+    enableFilters() { this.filters = null; },
+    destroy() {},
+  };
+  const game = {
+    events: { once() {} },
+    otherPlayers: { add: player => players.push(player), getChildren: () => players },
+    scoreText: { setText() {} },
+    connectionText: { setText() {} },
+    add: { sprite: () => sprite },
+    physics: { add: { image: () => ({ destroy() {} }) } },
+  };
+  const context = {
+    io: options => {
+      assert.equal(options.query.lobby, 'one');
+      assert.equal(options.query.spectator, 'true');
+      return {
+        on: (event, handler) => { handlers[event] = handler; },
+        disconnect() {},
+      };
+    },
+    Phaser: { Display: { Color: { HexStringToColor: color => ({ color: parseInt(color.slice(1), 16) }) } } },
+  };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'socketActions.js'), 'utf8'), context);
+  context.setupSpectator(game, 'one');
+  handlers.currentPlayers({ alice: { playerId: 'alice', color: '#ff0000', x: 798, y: 120, rotation: 0 } });
+  handlers.playerMoved({ playerId: 'alice', color: '#ff0000', x: 2, y: 120, rotation: 0 });
+  assert.deepEqual([sprite.x, sprite.y, sprite.rotation], [2, 120, 0]);
 });

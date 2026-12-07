@@ -1,9 +1,11 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const net = require('node:net');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 const mqtt = require('mqtt');
 const WebSocket = require('ws');
 
@@ -14,6 +16,70 @@ async function availablePort() {
   await new Promise(resolve => server.close(resolve));
   return port;
 }
+
+test('simulator message log retains the latest ten successful publishes', () => {
+  const elements = Object.fromEntries([
+    'connection-form', 'lobby', 'username', 'connection', 'status', 'controls',
+    'steering', 'steering-value', 'center', 'accelerate', 'message-list', 'message-empty',
+  ].map(id => [id, {
+    value: id === 'lobby' ? 'default' : id === 'username' ? 'Player1' : '0',
+    listeners: {},
+    classList: { toggle() {} },
+    addEventListener(event, callback) { this.listeners[event] = callback; },
+    setAttribute() {},
+    replaceChildren(...children) { this.children = children; },
+  }]));
+  let intervalCallback;
+  let failNextPublish = false;
+  let client;
+  const context = {
+    document: {
+      getElementById: id => elements[id],
+      createElement: () => ({ textContent: '' }),
+      addEventListener() {},
+    },
+    window: { addEventListener() {} },
+    location: { protocol: 'http:', host: 'localhost' },
+    mqtt: {
+      connect() {
+        client = {
+          connected: false,
+          listeners: {},
+          on(event, callback) { this.listeners[event] = callback; },
+          publish(topic, payload, callback) {
+            if (failNextPublish) {
+              failNextPublish = false;
+              callback(new Error('send failed'));
+            } else {
+              callback();
+            }
+          },
+          end() {},
+        };
+        return client;
+      },
+    },
+    setInterval(callback) { intervalCallback = callback; return 1; },
+    clearInterval() {},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'simulate-arduino', 'controller.js'), 'utf8'), context);
+
+  elements['connection-form'].listeners.submit({ preventDefault() {} });
+  client.connected = true;
+  client.listeners.connect();
+  for (let index = 0; index < 12; index++) {
+    elements.steering.value = String(index * 10);
+    intervalCallback();
+  }
+  const latestMessage = elements['message-list'].children[0].textContent;
+  failNextPublish = true;
+  intervalCallback();
+
+  assert.equal(elements['message-list'].children.length, 10);
+  assert.equal(elements['message-list'].children[0].textContent, latestMessage);
+  assert.match(latestMessage, /"turn":1\.1/);
+  assert.equal(elements['message-empty'].hidden, true);
+});
 
 test('simulator serves the UI and publishes MQTT over WebSockets to TCP clients', { timeout: 15000 }, async t => {
   const mqttPort = await availablePort();

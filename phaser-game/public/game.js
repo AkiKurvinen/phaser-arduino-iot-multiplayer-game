@@ -33,6 +33,7 @@ function preload() {
 
 const default_usernames = ['StarBlazer', 'CosmoCruiser', 'NebulaRider', 'GalaxyHawk', 'VoidRunner']
 const default_colors = ['#ff0000', '#0000ff', '#00ff00', '#ffff00', '#c000c0']
+const lateralDamping = 6
 
 // Extract query parameters from the URL
 const urlParams = new URLSearchParams(window.location.search);
@@ -63,7 +64,7 @@ function create() {
   setupSocketActions(this)
 }
 
-function update() {
+function update(time, delta) {
   if (this.ship && this.socket.connected) {
     const controller = this.controllerInput && Date.now() - this.controllerInput.receivedAt < 750
       ? this.controllerInput
@@ -80,6 +81,19 @@ function update() {
       this.physics.velocityFromRotation(this.ship.rotation + 1.5, 100, this.ship.body.acceleration)
     } else {
       this.ship.setAcceleration(0)
+    }
+
+    const velocity = this.ship.body.velocity
+    const elapsedSeconds = delta / 1000
+    if (velocity && elapsedSeconds > 0) {
+      const angle = this.ship.rotation + 1.5
+      const forwardX = Math.cos(angle)
+      const forwardY = Math.sin(angle)
+      const forwardSpeed = velocity.x * forwardX + velocity.y * forwardY
+      const lateralSpeed = -velocity.x * forwardY + velocity.y * forwardX
+      const dampedLateralSpeed = lateralSpeed * Math.exp(-lateralDamping * elapsedSeconds)
+      velocity.x = forwardSpeed * forwardX - dampedLateralSpeed * forwardY
+      velocity.y = forwardSpeed * forwardY + dampedLateralSpeed * forwardX
     }
 
     this.physics.world.wrap(this.ship, 5)

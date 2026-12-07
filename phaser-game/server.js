@@ -30,8 +30,8 @@ const generateRandomLobbyName = (length = 4) => {
 }
 
 const randomPos = () => ({
-  x: Math.floor(Math.random() * GAMESIZE.width) + 50,
-  y: Math.floor(Math.random() * GAMESIZE.height) + 50,
+  x: Math.floor(Math.random() * (GAMESIZE.width - 100)) + 50,
+  y: Math.floor(Math.random() * (GAMESIZE.height - 100)) + 50,
 })
 
 // ─── Lobby / Game State ──────────────────────────────────────────────────────
@@ -149,7 +149,7 @@ io.on('connection', socket => {
   console.log(`${socket.id} connected`);
 
   // Client must send { username, color, lobby } in the handshake query.
-  const { username, color, lobby: lobbyCode } = socket.handshake.query;
+  const { username, color, lobby: lobbyCode, spectator } = socket.handshake.query;
 
   if (!lobbyCode) {
     console.log(`${socket.id} rejected: no lobby provided`);
@@ -158,7 +158,7 @@ io.on('connection', socket => {
     return;
   }
 
-  const game = getOrCreateGame(lobbyCode);
+  const game = spectator === 'true' ? games[lobbyCode] : getOrCreateGame(lobbyCode);
   const pendingRemoval = pendingRemovals.get(socket.id);
   if (pendingRemoval) {
     clearTimeout(pendingRemoval);
@@ -172,6 +172,18 @@ io.on('connection', socket => {
     if (packet.type === 'pong') heartbeatTimer.refresh();
   };
   socket.conn.on('packet', onPacket);
+
+  if (spectator === 'true') {
+    socket.join(lobbyCode);
+    socket.emit('currentPlayers', game?.players ?? {});
+    socket.emit('starLocation', game?.star ?? null);
+    socket.emit('scoreUpdate', game?.scores ?? {});
+    socket.on('disconnect', () => {
+      clearTimeout(heartbeatTimer);
+      socket.conn.off('packet', onPacket);
+    });
+    return;
+  }
 
   const recoveredPlayer = socket.recovered && game.players[socket.id];
   const takeover = !recoveredPlayer && mqttPlayers.takeover(game, username, socket.id);
@@ -195,7 +207,7 @@ io.on('connection', socket => {
 
   // Bootstrap the joining player
   socket.emit('currentPlayers', game.players);
-  socket.emit('starLocation', game.star);
+  io.to(lobbyCode).emit('starLocation', game.star);
   io.to(lobbyCode).emit('scoreUpdate', game.scores);
 
   // Notify everyone else in the lobby

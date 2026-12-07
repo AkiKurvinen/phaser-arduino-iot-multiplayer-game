@@ -8,23 +8,43 @@ const steering = document.getElementById('steering');
 const steeringValue = document.getElementById('steering-value');
 const center = document.getElementById('center');
 const accelerate = document.getElementById('accelerate');
+const messageList = document.getElementById('message-list');
+const messageEmpty = document.getElementById('message-empty');
 
 let client;
 let publishTimer;
 let pressing = false;
+const sentMessages = [];
+
+function recordSentMessage(topic, payload) {
+  sentMessages.unshift(`${new Date().toLocaleTimeString()} ${topic} ${payload}`);
+  sentMessages.length = Math.min(sentMessages.length, 10);
+  messageList.replaceChildren(...sentMessages.map(message => {
+    const item = document.createElement('li');
+    item.textContent = message;
+    return item;
+  }));
+  messageEmpty.hidden = sentMessages.length > 0;
+}
 
 function publish() {
   if (!client || !client.connected) return;
   const publishingClient = client;
   const rawTurn = Number(steering.value) / 100;
   const turn = Math.abs(rawTurn) < 0.08 ? 0 : rawTurn;
-  publishingClient.publish('game/controllers', JSON.stringify({
+  const topic = 'game/controllers';
+  const payload = JSON.stringify({
     lobby: lobby.value,
     username: username.value,
     turn,
     accelerate: pressing,
-  }), error => {
-    if (error && client === publishingClient) status.textContent = `Publish failed: ${error.message}`;
+  });
+  publishingClient.publish(topic, payload, error => {
+    if (error) {
+      if (client === publishingClient) status.textContent = `Publish failed: ${error.message}`;
+      return;
+    }
+    recordSentMessage(topic, payload);
   });
 }
 

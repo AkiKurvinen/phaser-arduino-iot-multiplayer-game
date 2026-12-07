@@ -5,6 +5,7 @@ const PLAYER_TIMEOUT = 30000;
 const MAX_SPEED = 200;
 const ACCELERATION = 100;
 const DRAG = 100;
+const LATERAL_DAMPING = 6;
 const ROTATION_SPEED = 150 * Math.PI / 180;
 
 function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGame, collectStar }) {
@@ -91,6 +92,13 @@ function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGam
       const acceleration = input && input.accelerate ? ACCELERATION : 0;
       controller.vx = updateVelocity(controller.vx, Math.cos(angle) * acceleration, dt);
       controller.vy = updateVelocity(controller.vy, Math.sin(angle) * acceleration, dt);
+      const forwardX = Math.cos(angle);
+      const forwardY = Math.sin(angle);
+      const forwardSpeed = controller.vx * forwardX + controller.vy * forwardY;
+      const lateralSpeed = -controller.vx * forwardY + controller.vy * forwardX;
+      const dampedLateralSpeed = lateralSpeed * Math.exp(-LATERAL_DAMPING * dt);
+      controller.vx = forwardSpeed * forwardX - dampedLateralSpeed * forwardY;
+      controller.vy = forwardSpeed * forwardY + dampedLateralSpeed * forwardX;
       player.x += controller.vx * dt;
       player.y += controller.vy * dt;
       if (player.x < -5) player.x = 805;

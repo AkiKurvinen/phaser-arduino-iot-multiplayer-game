@@ -14,6 +14,10 @@
     #accelerate.pressed { background: #186c32; color: white; }
     .range-labels { display: flex; justify-content: space-between; }
     #status { min-height: 1.5rem; }
+    #message-log { margin-top: 1rem; border: 1px solid #aaa; padding: 0.75rem; }
+    #message-log summary { cursor: pointer; font-weight: 600; }
+    #message-list { max-height: 16rem; overflow-y: auto; padding-left: 1.5rem; }
+    #message-list li { padding: 0.35rem 0; border-top: 1px solid #ddd; overflow-wrap: anywhere; font: 0.8rem ui-monospace, monospace; }
   </style>
 </head>
 <body>
@@ -35,6 +39,11 @@
     <button id="center" type="button">Center steering</button>
     <button id="accelerate" type="button" aria-pressed="false">Hold to accelerate</button>
   </fieldset>
+  <details id="message-log" open>
+    <summary>Sent MQTT messages (last 10)</summary>
+    <p id="message-empty">No MQTT messages sent yet.</p>
+    <ol id="message-list"></ol>
+  </details>
   <script src="/mqtt.min.js"></script>
   <script src="/controller.js"></script>
 </body>

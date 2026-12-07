@@ -181,7 +181,11 @@ test('controller steering merges with keyboard and expires after 750 ms', () => 
     controls: { left: { isDown: false }, right: { isDown: false }, up: { isDown: false } },
     controllerInput: { turn: 0.5, accelerate: true, receivedAt: Date.now() },
     ship: {
-      rotation: 0, body: { acceleration: {} },
+      rotation: 0,
+      body: {
+        acceleration: {},
+        velocity: { x: -Math.sin(1.5) * 100, y: Math.cos(1.5) * 100 },
+      },
       setAngularVelocity: value => { velocity = value; },
       setAcceleration: () => { stopCalls++; },
     },
@@ -190,22 +194,23 @@ test('controller steering merges with keyboard and expires after 750 ms', () => 
       world: { wrap() {} },
     },
   };
-  context.update.call(scene);
+  context.update.call(scene, 0, 100);
   assert.equal(velocity, 75);
   assert.equal(accelerationCalls, 1);
+  assert.ok(Math.hypot(scene.ship.body.velocity.x, scene.ship.body.velocity.y) < 100);
 
   scene.controls.left.isDown = true;
-  context.update.call(scene);
+  context.update.call(scene, 0, 100);
   assert.equal(velocity, -150);
 
   scene.controls.left.isDown = false;
   scene.controllerInput.receivedAt = Date.now() - 750;
-  context.update.call(scene);
+  context.update.call(scene, 0, 100);
   assert.equal(velocity, 0);
   assert.equal(stopCalls, 1);
 
   scene.controls.up.isDown = true;
-  context.update.call(scene);
+  context.update.call(scene, 0, 100);
   assert.equal(accelerationCalls, 3);
 });
 

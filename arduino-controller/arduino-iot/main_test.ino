@@ -14,9 +14,9 @@ const char* topic = "game/controllers";
 const int trigPin = 9;
 const int echoPin = 10;
 
-// Hand distance (cm) mapping: centerCm = straight, +/- rangeCm = full left/right
-const float centerCm = 20.0f;
-const float rangeCm = 15.0f;          // 5 cm .. 35 cm usable range
+// Hand distance (cm) steering bands; distances outside them stay centered.
+const float leftThresholdCm = 10.0f;
+const float rightThresholdCm = 20.0f;
 const unsigned long echoTimeoutUs = 12000;  // ~2 m max, keeps loop responsive
 
 const unsigned long interval = 100;
@@ -85,10 +85,10 @@ void loop() {
     float distance = readDistanceCm();
     float turn = 0;
     if (distance >= 0) {
-      turn = (distance - centerCm) / rangeCm;
-      turn = constrain(turn, -1.0f, 1.0f);
-      if (abs(turn) < 0.08f) {
-        turn = 0;
+      if (distance < leftThresholdCm) {
+        turn = -1.0f;
+      } else if (distance > leftThresholdCm && distance < rightThresholdCm) {
+        turn = 1.0f;
       }
     }
     const bool accelerate = true;  // always on

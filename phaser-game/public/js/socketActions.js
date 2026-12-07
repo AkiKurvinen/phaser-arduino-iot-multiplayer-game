@@ -128,44 +128,45 @@ function updateScoreboard(game, scores, ownId) {
 }
 
 function setupSpectator(game, lobby) {
-    let timer;
-    let stopped = false;
-    let failed = false;
-    let controller;
+    const snapshot = { players: [], scores: {}, star: null };
+    const socket = io({ query: { lobby, spectator: 'true' } });
+    game.socket = socket;
     game.events.once('shutdown', () => {
-        stopped = true;
-        clearTimeout(timer);
-        if (controller) controller.abort();
+        socket.disconnect();
     });
 
-    async function poll() {
-        controller = new AbortController();
-        const requestTimeout = setTimeout(() => controller.abort(), 5000);
-        try {
-            const response = await fetch(`/lobby/view/${encodeURIComponent(lobby)}`, {
-                cache: 'no-store',
-                signal: controller.signal,
-            });
-            if (stopped) return;
-            if (!response.ok) throw new Error(`Lobby request failed: ${response.status}`);
-            const snapshot = await response.json();
-            if (stopped) return;
-            renderSpectatorSnapshot(game, snapshot);
-            game.connectionText.setText(snapshot.players.length ? 'Spectating' : 'Waiting for players...');
-            failed = false;
-        } catch (error) {
-            if (!stopped) {
-                if (!failed) console.error('Unable to update spectator view:', error);
-                failed = true;
-                game.connectionText.setText('Connection lost. Retrying...');
-            }
-        } finally {
-            clearTimeout(requestTimeout);
-            if (!stopped) timer = setTimeout(poll, 250);
-        }
+    function render() {
+        renderSpectatorSnapshot(game, snapshot);
+        game.connectionText.setText(snapshot.players.length ? 'Spectating' : 'Waiting for players...');
     }
 
-    poll();
+    function updatePlayer(player) {
+        const index = snapshot.players.findIndex(existing => existing.playerId === player.playerId);
+        if (index === -1) snapshot.players.push(player);
+        else snapshot.players[index] = player;
+        render();
+    }
+
+    socket.on('connect', () => game.connectionText.setText('Spectating'));
+    socket.on('disconnect', () => game.connectionText.setText('Connection lost. Reconnecting...'));
+    socket.on('currentPlayers', players => {
+        snapshot.players = Object.values(players);
+        render();
+    });
+    socket.on('newPlayer', updatePlayer);
+    socket.on('playerMoved', updatePlayer);
+    socket.on('playerDisconnected', playerId => {
+        snapshot.players = snapshot.players.filter(player => player.playerId !== playerId);
+        render();
+    });
+    socket.on('scoreUpdate', scores => {
+        snapshot.scores = scores;
+        render();
+    });
+    socket.on('starLocation', star => {
+        snapshot.star = star;
+        render();
+    });
 }
 
 function renderSpectatorSnapshot(game, snapshot) {
