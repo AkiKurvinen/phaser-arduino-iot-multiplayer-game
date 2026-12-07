@@ -3,6 +3,26 @@ const mqtt = require('mqtt');
 const TOPIC = 'game/controllers';
 const identifier = /^[A-Za-z0-9_-]{1,32}$/;
 
+function normalizeControllerInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      typeof input.lobby !== 'string' || !identifier.test(input.lobby) ||
+      typeof input.username !== 'string' || !identifier.test(input.username) ||
+      typeof input.turn !== 'number' || !Number.isFinite(input.turn) ||
+      input.turn < -1 || input.turn > 1 ||
+      (input.accelerate !== undefined && typeof input.accelerate !== 'boolean')) {
+    return null;
+  }
+
+  const speed = input.speed === undefined
+    ? (input.accelerate === true ? 1 : 0)
+    : input.speed;
+  if (typeof speed !== 'number' || !Number.isFinite(speed) || speed < -1 || speed > 1) {
+    return null;
+  }
+
+  return { lobby: input.lobby, username: input.username, turn: input.turn, speed };
+}
+
 function setupMqttBridge(url, onControllerInput) {
   const client = mqtt.connect(url);
 
@@ -25,19 +45,16 @@ function setupMqttBridge(url, onControllerInput) {
       return;
     }
 
-    if (!input || typeof input !== 'object' ||
-        typeof input.lobby !== 'string' || !identifier.test(input.lobby) ||
-        typeof input.username !== 'string' || !identifier.test(input.username) ||
-        typeof input.turn !== 'number' || !Number.isFinite(input.turn) ||
-        input.turn < -1 || input.turn > 1 || typeof input.accelerate !== 'boolean') {
+    const controllerInput = normalizeControllerInput(input);
+    if (!controllerInput) {
       console.error('Invalid MQTT controller input');
       return;
     }
 
-    onControllerInput(input);
+    onControllerInput(controllerInput);
   });
 
   return client;
 }
 
-module.exports = { setupMqttBridge };
+module.exports = { normalizeControllerInput, setupMqttBridge };

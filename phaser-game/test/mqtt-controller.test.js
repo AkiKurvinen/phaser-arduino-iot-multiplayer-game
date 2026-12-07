@@ -35,18 +35,22 @@ test('MQTT bridge accepts only valid, non-retained controller messages', () => {
   const message = (payload, packet = {}) => client.emit(
     'message', 'game/controllers', Buffer.from(payload), packet,
   );
-  const input = { lobby: 'one', username: 'Alice', turn: -0.5, accelerate: true };
+  const input = { lobby: 'one', username: 'Alice', turn: -0.5, speed: -1 };
   message(JSON.stringify(input));
   assert.equal(received.length, 1);
   assert.equal(received[0].turn, -0.5);
-  assert.equal(received[0].accelerate, true);
+  assert.equal(received[0].speed, -1);
+
+  message(JSON.stringify({ lobby: 'one', username: 'Alice', turn: 0, accelerate: true }));
+  assert.equal(received[1].speed, 1);
 
   message(JSON.stringify(input), { retain: true });
   message('{');
   message(JSON.stringify({ ...input, turn: 1.1 }));
+  message(JSON.stringify({ ...input, speed: 1.1 }));
   message(JSON.stringify({ ...input, accelerate: 'true' }));
   message(JSON.stringify({ ...input, lobby: 'invalid lobby' }));
-  assert.equal(received.length, 1);
+  assert.equal(received.length, 2);
   assert.ok(logs.length >= 3);
 });
 
@@ -126,7 +130,7 @@ test('browser takes over the MQTT player and subsequent input routes to that soc
   connected.set('socket-id', {});
   manager.onInput(input, 100);
   assert.deepEqual(events.at(-1), {
-    room: 'socket-id', event: 'controllerInput', data: { turn: -0.5, accelerate: true },
+    room: 'socket-id', event: 'controllerInput', data: { turn: -0.5, speed: 1 },
   });
   manager.tick(30000);
   assert.ok(game.players['socket-id']);
@@ -178,7 +182,14 @@ test('controller steering merges with keyboard and expires after 750 ms', () => 
   let stopCalls = 0;
   const scene = {
     socket: { connected: true, emit() {} },
-    controls: { left: { isDown: false }, right: { isDown: false }, up: { isDown: false } },
+    controls: {
+      left: { isDown: false }, right: { isDown: false },
+      up: { isDown: false }, down: { isDown: false },
+    },
+    wasd: {
+      left: { isDown: false }, right: { isDown: false },
+      up: { isDown: false }, down: { isDown: false },
+    },
     controllerInput: { turn: 0.5, accelerate: true, receivedAt: Date.now() },
     ship: {
       rotation: 0,
@@ -190,7 +201,7 @@ test('controller steering merges with keyboard and expires after 750 ms', () => 
       setAcceleration: () => { stopCalls++; },
     },
     physics: {
-      velocityFromRotation: () => { accelerationCalls++; },
+      velocityFromRotation: (rotation, speed) => { accelerationCalls++; scene.accelerationSpeed = speed; },
       world: { wrap() {} },
     },
   };
@@ -212,6 +223,34 @@ test('controller steering merges with keyboard and expires after 750 ms', () => 
   scene.controls.up.isDown = true;
   context.update.call(scene, 0, 100);
   assert.equal(accelerationCalls, 3);
+  assert.equal(scene.accelerationSpeed, 100);
+
+  scene.controls.up.isDown = false;
+  scene.controls.down.isDown = true;
+  context.update.call(scene, 0, 100);
+  assert.equal(accelerationCalls, 4);
+  assert.equal(scene.accelerationSpeed, -100);
+
+  scene.controls.down.isDown = false;
+  scene.wasd.down.isDown = true;
+  context.update.call(scene, 0, 100);
+  assert.equal(accelerationCalls, 5);
+  assert.equal(scene.accelerationSpeed, -100);
+
+  scene.wasd.down.isDown = false;
+  scene.wasd.up.isDown = true;
+  context.update.call(scene, 0, 100);
+  assert.equal(accelerationCalls, 6);
+  assert.equal(scene.accelerationSpeed, 100);
+
+  scene.wasd.up.isDown = false;
+  scene.wasd.left.isDown = true;
+  context.update.call(scene, 0, 100);
+  assert.equal(velocity, -150);
+  scene.wasd.left.isDown = false;
+  scene.wasd.right.isDown = true;
+  context.update.call(scene, 0, 100);
+  assert.equal(velocity, 150);
 });
 
 test('disconnect clears controller input', () => {

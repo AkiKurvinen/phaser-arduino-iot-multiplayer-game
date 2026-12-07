@@ -20,7 +20,7 @@ async function availablePort() {
 test('simulator message log retains the latest ten successful publishes', () => {
   const elements = Object.fromEntries([
     'connection-form', 'lobby', 'username', 'connection', 'status', 'controls',
-    'steering', 'steering-value', 'center', 'accelerate', 'message-list', 'message-empty',
+    'steering', 'steering-value', 'center', 'speed', 'speed-value', 'message-list', 'message-empty',
   ].map(id => [id, {
     value: id === 'lobby' ? 'default' : id === 'username' ? 'Player1' : '0',
     listeners: {},
@@ -32,6 +32,7 @@ test('simulator message log retains the latest ten successful publishes', () => 
   let intervalCallback;
   let failNextPublish = false;
   let client;
+  const published = [];
   const context = {
     document: {
       getElementById: id => elements[id],
@@ -47,6 +48,7 @@ test('simulator message log retains the latest ten successful publishes', () => 
           listeners: {},
           on(event, callback) { this.listeners[event] = callback; },
           publish(topic, payload, callback) {
+            published.push(JSON.parse(payload));
             if (failNextPublish) {
               failNextPublish = false;
               callback(new Error('send failed'));
@@ -79,6 +81,15 @@ test('simulator message log retains the latest ten successful publishes', () => 
   assert.equal(elements['message-list'].children[0].textContent, latestMessage);
   assert.match(latestMessage, /"turn":1\.1/);
   assert.equal(elements['message-empty'].hidden, true);
+
+  elements.speed.value = '-100';
+  elements.speed.listeners.input();
+  assert.equal(published.at(-1).speed, -1);
+  assert.equal(elements['speed-value'].textContent, '-1.00');
+  elements.speed.value = '100';
+  elements.speed.listeners.input();
+  assert.equal(published.at(-1).speed, 1);
+  assert.equal(elements['speed-value'].textContent, '1.00');
 });
 
 test('simulator serves the UI and publishes MQTT over WebSockets to TCP clients', { timeout: 15000 }, async t => {
@@ -117,7 +128,7 @@ test('simulator serves the UI and publishes MQTT over WebSockets to TCP clients'
   await Promise.all([once(subscriber, 'connect'), once(publisher, 'connect')]);
   await new Promise((resolve, reject) => subscriber.subscribe('game/controllers', error => error ? reject(error) : resolve()));
   const received = once(subscriber, 'message');
-  const input = { lobby: 'default', username: 'Player1', turn: -0.75, accelerate: true };
+  const input = { lobby: 'default', username: 'Player1', turn: -0.75, speed: -1 };
   publisher.publish('game/controllers', JSON.stringify(input));
   const [topic, message] = await received;
   assert.equal(topic, 'game/controllers');

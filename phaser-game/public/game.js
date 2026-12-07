@@ -52,6 +52,7 @@ function create() {
   }
 
   this.controls = this.input.keyboard.createCursorKeys()
+  this.wasd = this.input.keyboard.addKeys({ left: 'A', right: 'D', up: 'W', down: 'S' })
 
   // Pass extracted parameters to the socket connection
   this.socket = io({
@@ -69,16 +70,25 @@ function update(time, delta) {
     const controller = this.controllerInput && Date.now() - this.controllerInput.receivedAt < 750
       ? this.controllerInput
       : null
-    if (this.controls.left.isDown) {
+    const leftPressed = this.controls.left.isDown || this.wasd?.left.isDown
+    const rightPressed = this.controls.right.isDown || this.wasd?.right.isDown
+    const upPressed = this.controls.up.isDown || this.wasd?.up.isDown
+    const downPressed = this.controls.down.isDown || this.wasd?.down.isDown
+    if (leftPressed) {
       this.ship.setAngularVelocity(-150)
-    } else if (this.controls.right.isDown) {
+    } else if (rightPressed) {
       this.ship.setAngularVelocity(150)
     } else {
       this.ship.setAngularVelocity(controller ? controller.turn * 150 : 0)
     }
 
-    if (this.controls.up.isDown || (controller && controller.accelerate)) {
-      this.physics.velocityFromRotation(this.ship.rotation + 1.5, 100, this.ship.body.acceleration)
+    const keyboardSpeed = upPressed === downPressed
+      ? 0
+      : upPressed ? 1 : -1
+    const controllerSpeed = controller ? controller.speed ?? (controller.accelerate ? 1 : 0) : 0
+    const speed = upPressed || downPressed ? keyboardSpeed : controllerSpeed
+    if (speed !== 0) {
+      this.physics.velocityFromRotation(this.ship.rotation + 1.5, 100 * speed, this.ship.body.acceleration)
     } else {
       this.ship.setAcceleration(0)
     }

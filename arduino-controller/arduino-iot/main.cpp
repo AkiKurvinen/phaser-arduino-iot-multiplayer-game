@@ -12,6 +12,7 @@ const char* topic = "game/controllers";
 
 const int steeringPin = A0;
 const int acceleratePin = 4;
+const int reversePin = 5;
 const unsigned long interval = 100;
 unsigned long previousMillis = 0;
 
@@ -42,6 +43,7 @@ bool connectToMqtt() {
 void setup() {
   Serial.begin(115200);
   pinMode(acceleratePin, INPUT_PULLUP);
+  pinMode(reversePin, INPUT_PULLUP);
   analogReadResolution(10);
   connectToWiFi();
 }
@@ -67,7 +69,10 @@ void loop() {
     if (abs(turn) < 0.08f) {
       turn = 0;
     }
-    bool accelerate = digitalRead(acceleratePin) == LOW;
+    float speed = digitalRead(acceleratePin) == LOW ? 1.0f : 0.0f;
+    if (digitalRead(reversePin) == LOW) {
+      speed = -1.0f;
+    }
 
     mqttClient.beginMessage(topic);
     mqttClient.print("{\"lobby\":\"");
@@ -76,8 +81,8 @@ void loop() {
     mqttClient.print(username);
     mqttClient.print("\",\"turn\":");
     mqttClient.print(turn, 3);
-    mqttClient.print(",\"accelerate\":");
-    mqttClient.print(accelerate ? "true" : "false");
+    mqttClient.print(",\"speed\":");
+    mqttClient.print(speed, 1);
     mqttClient.print("}");
     if (!mqttClient.endMessage()) {
       Serial.println("Failed to publish controller input");

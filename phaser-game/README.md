@@ -34,7 +34,16 @@ Arrow Keys:
 Left Arrow: Rotate the ship counterclockwise.
 Right Arrow: Rotate the ship clockwise.
 Up Arrow: Accelerate the ship forward.
+Down Arrow: Reverse the ship.
+
+W: Accelerate the ship forward.
+A: Rotate the ship counterclockwise.
+S: Reverse the ship.
+D: Rotate the ship clockwise.
 ```
+
+The on-screen arrow buttons provide the same controls on touch devices; hold
+the down arrow to move backward.
 
 ### Arduino controller via MQTT
 The bridge is optional. Start an MQTT broker, then start the game server with
@@ -54,13 +63,19 @@ player in a lobby must have a unique username for controller pairing; if there
 are duplicates, neither receives controller input.
 
 The bridge subscribes to `game/controllers`. Messages have this shape:
-`{"lobby":"default","username":"Player1","turn":0.5,"accelerate":true}`.
+`{"lobby":"default","username":"Player1","turn":0.5,"speed":-1}`.
 Lobby and username must contain 1–32 ASCII letters, digits, underscores or
-hyphens; `turn` ranges from -1 to 1, and `accelerate` is a boolean. Inputs expire
-after 750 ms without an update. Keyboard steering overrides the potentiometer;
-either the keyboard or button can accelerate. MQTT-only players are removed
-after 30 seconds without controller messages. Browser-controlled players keep
-the normal browser disconnect behavior.
+hyphens; `turn` and signed `speed` range from -1 to 1. Speed `1` moves forward,
+`-1` reverses, and `0` coasts. Legacy `accelerate` booleans are still accepted.
+Inputs expire after 750 ms without an update. Keyboard steering overrides the
+potentiometer; Arrow Up and Arrow Down override controller speed.
+
+The same input is available over HTTP with
+`POST /api/lobbies/:lobby/controllers/:username` and JSON `{ "turn": 0, "speed": -1 }`.
+Successful input returns `202 Accepted`; invalid values return `400`.
+MQTT-only and API-controlled players are removed after 30 seconds without
+controller messages. Browser-controlled players keep the normal browser
+disconnect behavior.
 
 Controller messages are not authenticated by the game. Any client allowed to
 publish to the shared topic can impersonate any player. Use a trusted network;

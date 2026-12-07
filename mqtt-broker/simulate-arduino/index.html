@@ -4,14 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Arduino Controller Simulator</title>
+  <link rel="shortcut icon" href="arrows.svg" type="image/x-icon">
   <style>
     body { font: 16px system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
     label { display: block; margin-top: 1rem; }
     input[type="text"] { box-sizing: border-box; width: 100%; padding: 0.5rem; }
     input[type="range"] { width: 100%; }
     button { padding: 0.7rem 1rem; margin-top: 1rem; }
-    #accelerate { width: 100%; min-height: 4rem; touch-action: none; }
-    #accelerate.pressed { background: #186c32; color: white; }
     .range-labels { display: flex; justify-content: space-between; }
     #status { min-height: 1.5rem; }
     #message-log { margin-top: 1rem; border: 1px solid #aaa; padding: 0.75rem; }
@@ -33,11 +32,13 @@
   <p id="status" role="status" aria-live="polite">Disconnected</p>
   <fieldset id="controls" disabled>
     <legend>Controller</legend>
-    <label for="steering">Potentiometer: <output id="steering-value">0.00</output></label>
+    <label for="steering">Steering: <output id="steering-value">0.00</output></label>
     <input id="steering" type="range" min="-100" max="100" value="0">
     <div class="range-labels"><span>Left</span><span>Center</span><span>Right</span></div>
     <button id="center" type="button">Center steering</button>
-    <button id="accelerate" type="button" aria-pressed="false">Hold to accelerate</button>
+    <label for="speed">Speed: <output id="speed-value">0.00</output></label>
+    <input id="speed" type="range" min="-100" max="100" value="0">
+    <div class="range-labels"><span>Reverse</span><span>Stop</span><span>Forward</span></div>
   </fieldset>
   <details id="message-log" open>
     <summary>Sent MQTT messages (last 10)</summary>

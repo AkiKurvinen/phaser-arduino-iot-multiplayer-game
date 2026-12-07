@@ -37,13 +37,14 @@ function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGam
     }
 
     const controller = controllers.get(player.playerId);
+    const speed = input.speed ?? (input.accelerate === true ? 1 : 0);
     if (controller) {
-      controller.input = { turn: input.turn, accelerate: input.accelerate };
+      controller.input = { turn: input.turn, speed };
       controller.lastInput = now;
     } else if (io.sockets.sockets.has(player.playerId)) {
       io.to(player.playerId).emit('controllerInput', {
         turn: input.turn,
-        accelerate: input.accelerate,
+        speed,
       });
     }
   }
@@ -89,7 +90,7 @@ function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGam
       const oldRotation = player.rotation;
       player.rotation += (input ? input.turn : 0) * ROTATION_SPEED * dt;
       const angle = player.rotation + 1.5;
-      const acceleration = input && input.accelerate ? ACCELERATION : 0;
+      const acceleration = (input?.speed ?? 0) * ACCELERATION;
       controller.vx = updateVelocity(controller.vx, Math.cos(angle) * acceleration, dt);
       controller.vy = updateVelocity(controller.vy, Math.sin(angle) * acceleration, dt);
       const forwardX = Math.cos(angle);

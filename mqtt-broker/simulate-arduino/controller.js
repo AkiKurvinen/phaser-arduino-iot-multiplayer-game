@@ -7,13 +7,14 @@ const controls = document.getElementById('controls');
 const steering = document.getElementById('steering');
 const steeringValue = document.getElementById('steering-value');
 const center = document.getElementById('center');
-const accelerate = document.getElementById('accelerate');
+const speedSlider = document.getElementById('speed');
+const speedValue = document.getElementById('speed-value');
 const messageList = document.getElementById('message-list');
 const messageEmpty = document.getElementById('message-empty');
 
 let client;
 let publishTimer;
-let pressing = false;
+let speed = 0;
 const sentMessages = [];
 
 function recordSentMessage(topic, payload) {
@@ -37,7 +38,7 @@ function publish() {
     lobby: lobby.value,
     username: username.value,
     turn,
-    accelerate: pressing,
+    speed,
   });
   publishingClient.publish(topic, payload, error => {
     if (error) {
@@ -48,10 +49,9 @@ function publish() {
   });
 }
 
-function setPressed(value) {
-  pressing = value;
-  accelerate.classList.toggle('pressed', value);
-  accelerate.setAttribute('aria-pressed', String(value));
+function updateSpeed() {
+  speed = Number(speedSlider.value) / 100;
+  speedValue.textContent = speed.toFixed(2);
   publish();
 }
 
@@ -63,7 +63,8 @@ function updateSteering() {
 form.addEventListener('submit', event => {
   event.preventDefault();
   if (client) {
-    setPressed(false);
+    speedSlider.value = 0;
+    updateSpeed();
     steering.value = 0;
     publish();
     clearInterval(publishTimer);
@@ -93,7 +94,6 @@ form.addEventListener('submit', event => {
   });
   connectionClient.on('offline', () => {
     if (client !== connectionClient) return;
-    setPressed(false);
     controls.disabled = true;
     status.textContent = 'Connection lost. Reconnecting...';
   });
@@ -105,33 +105,8 @@ form.addEventListener('submit', event => {
 });
 
 steering.addEventListener('input', updateSteering);
+speedSlider.addEventListener('input', updateSpeed);
 center.addEventListener('click', () => {
   steering.value = 0;
   updateSteering();
-});
-accelerate.addEventListener('pointerdown', event => {
-  if (event.button !== 0) return;
-  event.preventDefault();
-  accelerate.setPointerCapture(event.pointerId);
-  setPressed(true);
-});
-accelerate.addEventListener('pointerup', () => setPressed(false));
-accelerate.addEventListener('pointercancel', () => setPressed(false));
-accelerate.addEventListener('lostpointercapture', () => setPressed(false));
-accelerate.addEventListener('keydown', event => {
-  if (event.key === ' ' || event.key === 'Enter') {
-    event.preventDefault();
-    if (!event.repeat) setPressed(true);
-  }
-});
-accelerate.addEventListener('keyup', event => {
-  if (event.key === ' ' || event.key === 'Enter') {
-    event.preventDefault();
-    setPressed(false);
-  }
-});
-accelerate.addEventListener('blur', () => setPressed(false));
-window.addEventListener('blur', () => setPressed(false));
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) setPressed(false);
 });

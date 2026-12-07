@@ -13,6 +13,7 @@ const char* topic = "game/controllers";
 // Steering: single HC-SR04 ultrasonic sensor
 const int trigPin = 9;
 const int echoPin = 10;
+const int reversePin = 4;
 
 // Hand distance (cm) steering bands; distances outside them stay centered.
 const float leftThresholdCm = 10.0f;
@@ -63,6 +64,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
+  pinMode(reversePin, INPUT_PULLUP);
   connectToWiFi();
 }
 
@@ -91,7 +93,7 @@ void loop() {
         turn = 1.0f;
       }
     }
-    const bool accelerate = true;  // always on
+    const float speed = digitalRead(reversePin) == LOW ? -1.0f : 1.0f;
 
     mqttClient.beginMessage(topic);
     mqttClient.print("{\"lobby\":\"");
@@ -100,8 +102,8 @@ void loop() {
     mqttClient.print(username);
     mqttClient.print("\",\"turn\":");
     mqttClient.print(turn, 3);
-    mqttClient.print(",\"accelerate\":");
-    mqttClient.print(accelerate ? "true" : "false");
+    mqttClient.print(",\"speed\":");
+    mqttClient.print(speed, 1);
     mqttClient.print("}");
     if (!mqttClient.endMessage()) {
       Serial.println("Failed to publish controller input");

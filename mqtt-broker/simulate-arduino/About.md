@@ -1,8 +1,7 @@
 # Arduino Controller Simulator
 
 The simulator is a browser-based MQTT client that replaces the physical
-Arduino controller. It simulates the A0 potentiometer and D4 acceleration
-button.
+Arduino controller. It simulates steering and signed speed control.
 
 ## Start
 
@@ -19,8 +18,8 @@ usernames within each lobby.
 
 - Move the slider left or right to rotate; use **Center steering** to stop
   turning.
-- Hold **Hold to accelerate** to move forward. The button also works with
-  Space or Enter when focused.
+- Move the speed slider left for reverse, center for coasting, and right for
+  forward motion.
 - Click **Disconnect** to stop sending input.
 
 ## MQTT messages
@@ -29,11 +28,12 @@ The simulator connects to the local broker over WebSocket and publishes to
 `game/controllers` every 100 ms and when controls change:
 
 ```json
-{"lobby":"default","username":"Player1","turn":0.5,"accelerate":true}
+{"lobby":"default","username":"Player1","turn":0.5,"speed":-1}
 ```
 
-`turn` ranges from -1 to 1, with a small neutral zone around zero. Lobby and
-username must be 1–32 ASCII letters, digits, underscores or hyphens.
+`turn` and signed `speed` range from -1 to 1, with a small neutral zone around
+zero for steering. Speed `1` moves forward, `-1` reverses, and `0` coasts.
+Lobby and username must be 1–32 ASCII letters, digits, underscores or hyphens.
 Controller input expires after 750 ms without updates; an MQTT-only player
 is removed after 30 seconds without messages.
 

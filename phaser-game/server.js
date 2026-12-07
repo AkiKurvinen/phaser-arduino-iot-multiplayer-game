@@ -2,7 +2,7 @@ const express = require('express')
 const app = express()
 const server = require('http').Server(app)
 const { Server } = require('socket.io');
-const { setupMqttBridge } = require('./mqttBridge');
+const { normalizeControllerInput, setupMqttBridge } = require('./mqttBridge');
 const { createMqttPlayers } = require('./mqttPlayers');
 const io = new Server(server, {
   pingTimeout: 60000,
@@ -86,13 +86,25 @@ function collectStar(game, playerId) {
 const mqttPlayers = createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGame, collectStar });
 if (process.env.MQTT_URL) {
   setupMqttBridge(process.env.MQTT_URL, mqttPlayers.onInput);
-  setInterval(mqttPlayers.tick, 50);
 }
+setInterval(mqttPlayers.tick, 50);
 
 // ─── HTTP Routes ─────────────────────────────────────────────────────────────
 
 app.use(express.static(`${__dirname}/public`))
 app.get('/', (req, res) => res.sendFile(`${__dirname}/index.html`))
+app.use(express.json())
+
+app.post('/api/lobbies/:lobby/controllers/:username', (req, res) => {
+  const input = normalizeControllerInput({
+    ...req.body,
+    lobby: req.params.lobby,
+    username: req.params.username,
+  });
+  if (!input) return res.status(400).json({ error: 'Invalid controller input' });
+  mqttPlayers.onInput(input);
+  res.status(202).json({ accepted: true });
+});
 
 /** Create a new lobby and return its code. */
 app.get('/lobby/create', (req, res) => {

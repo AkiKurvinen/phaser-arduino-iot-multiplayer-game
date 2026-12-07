@@ -65,10 +65,10 @@ test('MQTT input reaches only the paired Socket.IO player', { timeout: 15000 }, 
   sockets[1].on('controllerInput', () => { bobReceived = true; });
   const received = once(sockets[0], 'controllerInput');
   publisher.publish('game/controllers', JSON.stringify({
-    lobby: 'one', username: 'Alice', turn: -0.75, accelerate: true,
+    lobby: 'one', username: 'Alice', turn: -0.75, speed: -1,
   }));
   const [input] = await received;
-  assert.deepEqual(input, { turn: -0.75, accelerate: true });
+  assert.deepEqual(input, { turn: -0.75, speed: -1 });
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.equal(bobReceived, false);
 });
@@ -87,7 +87,7 @@ test('MQTT creates a moving player that a browser can take over', { timeout: 150
   observer.connect();
   await ready;
 
-  const input = { lobby: 'one', username: 'Alice', turn: 1, accelerate: true };
+  const input = { lobby: 'one', username: 'Alice', turn: 1, speed: 1 };
   const newPlayer = once(observer, 'newPlayer');
   publisher.publish('game/controllers', JSON.stringify(input));
   const [player] = await newPlayer;
@@ -121,5 +121,5 @@ test('MQTT creates a moving player that a browser can take over', { timeout: 150
 
   const received = once(browser, 'controllerInput');
   publisher.publish('game/controllers', JSON.stringify(input));
-  assert.deepEqual((await received)[0], { turn: 1, accelerate: true });
+  assert.deepEqual((await received)[0], { turn: 1, speed: 1 });
 });

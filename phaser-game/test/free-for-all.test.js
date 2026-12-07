@@ -178,6 +178,24 @@ test('spectators receive live movement without joining the player list', async t
   await alice.disconnect();
 });
 
+test('REST controller API validates signed speed and moves the player backward', async t => {
+  const base = await startServer(t);
+  const endpoint = `${base}/api/lobbies/api-test/controllers/ApiPlayer`;
+  const send = body => fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  assert.equal((await send({ turn: 0, speed: 2 })).status, 400);
+  assert.equal((await send({ turn: 0, speed: -1 })).status, 202);
+  const before = await (await fetch(`${base}/lobby/stats/api-test`)).json();
+  const playerId = before.players[0].playerId;
+  await sleep(150);
+  const after = await (await fetch(`${base}/lobby/stats/api-test`)).json();
+  assert.ok(after.players.find(player => player.playerId === playerId).y < before.players[0].y);
+});
+
 test('unexpected disconnect preserves a score during the 30-second recovery window', { timeout: 45000 }, async t => {
   const base = await startServer(t);
   const alice = await connect(base, 'Alice', 'recovery');

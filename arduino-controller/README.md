@@ -9,9 +9,11 @@ the same username and lobby to take over that player, including its score.
 - Connect a potentiometer's outer pins to 5V and GND, and its wiper to A0.
 - Connect a momentary button between D4 and GND. The sketch enables the
   internal pull-up.
+- Connect an optional reverse button between D5 and GND. Hold it to reverse;
+   it overrides the forward button while pressed.
 - The potentiometer center is neutral; turning it left or right rotates the
-  ship proportionally. Swap its outer wires if the direction is reversed.
-  Pressing the button accelerates.
+   ship proportionally. Swap its outer wires if the direction is reversed.
+   Pressing the D4 button accelerates; the D5 button reverses.
 
 ## Setup
 
