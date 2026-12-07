@@ -4,8 +4,8 @@
 
 const char* ssid = SECRET_SSID;
 const char* password = SECRET_PASS;
-const char* mqttServer = "192.168.1.10";
-const int mqttPort = 1883;
+const char* mqttServer = SECRET_MQTT_SERVER;
+const int mqttPort = SECRET_MQTT_PORT;
 const char* lobby = "default";
 const char* username = "Player1";
 const char* topic = "game/controllers";
