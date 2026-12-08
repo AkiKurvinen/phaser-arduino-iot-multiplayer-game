@@ -9,12 +9,14 @@ const steeringValue = document.getElementById('steering-value');
 const center = document.getElementById('center');
 const speedSlider = document.getElementById('speed');
 const speedValue = document.getElementById('speed-value');
+const shootButton = document.getElementById('shoot');
 const messageList = document.getElementById('message-list');
 const messageEmpty = document.getElementById('message-empty');
 
 let client;
 let publishTimer;
 let speed = 0;
+let shoot = false;
 const sentMessages = [];
 
 function recordSentMessage(topic, payload) {
@@ -39,6 +41,7 @@ function publish() {
     username: username.value,
     turn,
     speed,
+    shoot,
   });
   publishingClient.publish(topic, payload, error => {
     if (error) {
@@ -109,4 +112,26 @@ speedSlider.addEventListener('input', updateSpeed);
 center.addEventListener('click', () => {
   steering.value = 0;
   updateSteering();
+});
+
+shootButton.addEventListener('mousedown', () => {
+  shoot = true;
+  publish();
+});
+
+shootButton.addEventListener('mouseup', () => {
+  shoot = false;
+  publish();
+});
+
+shootButton.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  shoot = true;
+  publish();
+});
+
+shootButton.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  shoot = false;
+  publish();
 });

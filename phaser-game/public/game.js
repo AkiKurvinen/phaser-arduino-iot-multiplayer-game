@@ -29,11 +29,14 @@ function preload() {
   this.load.image('star', 'assets/star_gold.png')
   this.load.image('keyArrow', 'assets/arrow_key.png')
   this.load.image('keyBall', 'assets/ball_key.png')
+  this.load.image('bullet', 'assets/bullet.png')
 }
 
 const default_usernames = ['StarBlazer', 'CosmoCruiser', 'NebulaRider', 'GalaxyHawk', 'VoidRunner']
 const default_colors = ['#ff0000', '#0000ff', '#00ff00', '#ffff00', '#c000c0']
 const lateralDamping = 6
+const ENABLE_PLAYER_COLLISION = true
+const ENABLE_BULLETS = true
 
 // Extract query parameters from the URL
 const urlParams = new URLSearchParams(window.location.search);
@@ -44,6 +47,11 @@ const spectator = urlParams.get('spectator') === 'true';
 
 function create() {
   this.otherPlayers = this.physics.add.group()
+  
+  if (ENABLE_BULLETS) {
+    this.bullets = this.physics.add.group()
+  }
+  
   setupUserInterface(this, spectator)
 
   if (spectator) {
@@ -53,6 +61,10 @@ function create() {
 
   this.controls = this.input.keyboard.createCursorKeys()
   this.wasd = this.input.keyboard.addKeys({ left: 'A', right: 'D', up: 'W', down: 'S' })
+  
+  if (ENABLE_BULLETS) {
+    this.spacebar = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE)
+  }
 
   // Pass extracted parameters to the socket connection
   this.socket = io({
@@ -124,5 +136,47 @@ function update(time, delta) {
 
     // save old position data
     this.ship.oldPosition = pos
+    
+    // Handle spacebar for bullets
+    if (ENABLE_BULLETS && this.spacebar.isDown) {
+      fireBullet(this)
+    }
+    
+    // Destroy bullets outside the game world
+    if (ENABLE_BULLETS && this.bullets) {
+      this.bullets.getChildren().forEach(bullet => {
+        if (bullet.x < 0 || bullet.x > 800 || bullet.y < 0 || bullet.y > 450) {
+          bullet.destroy()
+        }
+      })
+    }
   }
+}
+
+function fireBullet(game) {
+  if (!game.lastBulletTime) game.lastBulletTime = 0
+  const now = Date.now()
+  if (now - game.lastBulletTime < 300) return
+  
+  game.lastBulletTime = now
+  
+  const bulletSpeed = 300
+  const angle = game.ship.rotation + 1.5
+  const velocityX = Math.cos(angle) * bulletSpeed
+  const velocityY = Math.sin(angle) * bulletSpeed
+  
+  const bullet = game.bullets.create(game.ship.x, game.ship.y, 'bullet')
+  bullet.setDisplaySize(8, 8)
+  bullet.setVelocity(velocityX, velocityY)
+  bullet.setRotation(game.ship.rotation)
+  bullet.ownerId = game.socket.id
+  bullet.isOwnBullet = true
+  
+  game.socket.emit('bulletFired', {
+    x: bullet.x,
+    y: bullet.y,
+    velocityX,
+    velocityY,
+    rotation: bullet.rotation
+  })
 }

@@ -188,7 +188,7 @@ io.on('connection', socket => {
   if (spectator === 'true') {
     socket.join(lobbyCode);
     socket.emit('currentPlayers', game?.players ?? {});
-    socket.emit('starLocation', game?.star ?? null);
+    socket.emit('starLocation', game ? game.star : null);
     socket.emit('scoreUpdate', game?.scores ?? {});
     socket.on('disconnect', () => {
       clearTimeout(heartbeatTimer);
@@ -270,6 +270,19 @@ io.on('connection', socket => {
     socket.to(lobbyCode).emit('playerColorUpdate', {
       playerId: socket.id,
       color: data.color,
+    });
+  });
+
+  // ── Bullets ───────────────────────────────────────────────────────────────
+
+  socket.on('bulletFired', data => {
+    socket.to(lobbyCode).emit('bulletFired', data);
+  });
+
+  socket.on('bulletHit', data => {
+    io.to(lobbyCode).emit('playerHit', {
+      targetPlayerId: data.targetPlayerId,
+      sourcePlayerId: socket.id,
     });
   });
 });

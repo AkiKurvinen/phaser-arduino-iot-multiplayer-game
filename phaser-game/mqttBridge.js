@@ -9,7 +9,8 @@ function normalizeControllerInput(input) {
       typeof input.username !== 'string' || !identifier.test(input.username) ||
       typeof input.turn !== 'number' || !Number.isFinite(input.turn) ||
       input.turn < -1 || input.turn > 1 ||
-      (input.accelerate !== undefined && typeof input.accelerate !== 'boolean')) {
+      (input.accelerate !== undefined && typeof input.accelerate !== 'boolean') ||
+      (input.shoot !== undefined && typeof input.shoot !== 'boolean')) {
     return null;
   }
 
@@ -20,7 +21,7 @@ function normalizeControllerInput(input) {
     return null;
   }
 
-  return { lobby: input.lobby, username: input.username, turn: input.turn, speed };
+  return { lobby: input.lobby, username: input.username, turn: input.turn, speed, shoot: input.shoot ?? false };
 }
 
 function setupMqttBridge(url, onControllerInput) {

@@ -7,6 +7,8 @@ const ACCELERATION = 100;
 const DRAG = 100;
 const LATERAL_DAMPING = 6;
 const ROTATION_SPEED = 150 * Math.PI / 180;
+const BULLET_SPEED = 300;
+const BULLET_COOLDOWN = 300;
 
 function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGame, collectStar }) {
   const controllers = new Map();
@@ -31,7 +33,7 @@ function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGam
       };
       game.players[player.playerId] = player;
       game.scores[player.playerId] = { username: player.username, score: 0 };
-      controllers.set(player.playerId, { game, player, vx: 0, vy: 0, lastInput: now, lastTick: now });
+      controllers.set(player.playerId, { game, player, vx: 0, vy: 0, lastInput: now, lastTick: now, lastShot: 0 });
       io.to(game.code).emit('newPlayer', player);
       io.to(game.code).emit('scoreUpdate', game.scores);
     }
@@ -39,7 +41,7 @@ function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGam
     const controller = controllers.get(player.playerId);
     const speed = input.speed ?? (input.accelerate === true ? 1 : 0);
     if (controller) {
-      controller.input = { turn: input.turn, speed };
+      controller.input = { turn: input.turn, speed, shoot: input.shoot ?? false };
       controller.lastInput = now;
     } else if (io.sockets.sockets.has(player.playerId)) {
       io.to(player.playerId).emit('controllerInput', {
@@ -112,6 +114,20 @@ function createMqttPlayers({ io, getOrCreateGame, randomPos, removePlayerFromGam
       }
       if (Math.abs(player.x - game.star.x) < 42 && Math.abs(player.y - game.star.y) < 35) {
         collectStar(game, id);
+      }
+      
+      // Handle shooting
+      if (input?.shoot && now - controller.lastShot >= BULLET_COOLDOWN) {
+        controller.lastShot = now;
+        const velocityX = Math.cos(angle) * BULLET_SPEED;
+        const velocityY = Math.sin(angle) * BULLET_SPEED;
+        io.to(game.code).emit('bulletFired', {
+          x: player.x,
+          y: player.y,
+          velocityX,
+          velocityY,
+          rotation: player.rotation
+        });
       }
     }
   }

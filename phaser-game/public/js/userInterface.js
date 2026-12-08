@@ -16,6 +16,26 @@ function setupUserInterface(game, spectator) {
     game.upButton = game.add.image(100, 310, 'keyArrow').setInteractive();
     game.downButton = game.add.image(100, 410, 'keyArrow').setInteractive();
 
+    // Add shoot button for mobile (bottom right)
+    if (ENABLE_BULLETS) {
+        game.shootButton = game.add.image(750, 400, 'keyBall').setInteractive();
+        game.shootButton.setScale(0.6);
+        game.shootButton.setSize(game.shootButton.width * game.shootButton.scaleX, game.shootButton.height * game.shootButton.scaleY);
+        
+        game.shootButton.on('pointerdown', () => {
+            game.spacebar.isDown = true;
+            game.shootButton.setAlpha(0.5);
+        });
+        game.shootButton.on('pointerup', () => {
+            game.spacebar.isDown = false;
+            game.shootButton.setAlpha(1);
+        });
+        game.shootButton.on('pointerout', () => {
+            game.spacebar.isDown = false;
+            game.shootButton.setAlpha(1);
+        });
+    }
+
     // Rotate buttons for proper orientation
     game.leftButton.setRotation(-Math.PI / 2); // Point left
     game.rightButton.setRotation(Math.PI / 2); // Point right
